@@ -1,5 +1,7 @@
-# CSP Russian
+# CSP-Russian
+Russian localization for Clip Studio Paint 5.0.0
 
+**[Скачать установщик для Windows](https://github.com/KaVer582/CSP-Russian/releases/latest/download/CSP-Russian-Setup.exe)** · [ZIP с инструкциями](https://github.com/KaVer582/CSP-Russian/releases/latest/download/CSP-Russian-5.0.0.zip) · [Все выпуски](https://github.com/KaVer582/CSP-Russian/releases)
 Русский интерфейс для **Clip Studio Paint 5.0.0** на Windows x64. Независимый пользовательский проект. Не связан с CELSYS.
 
 ## Установка
@@ -20,3 +22,4 @@ Windows 10 22H2 или Windows 11 x64, локальный диск NTFS. Мас�
 [Сборка и тесты](src/README.md) · [Удаление](src/docs/2%20Удаление.txt) · [Правовая информация](src/docs/5%20Правовая%20информация.txt)
 
 Исходные ресурсы Paint в репозиторий не входят. Разрешение CELSYS на локализацию не получено.
+
