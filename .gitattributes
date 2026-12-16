@@ -1,0 +1,3 @@
+*.tsv -text
+*.ps1 -text
+*.txt -text

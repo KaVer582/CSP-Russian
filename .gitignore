@@ -1,0 +1,15 @@
+*.exe
+*.zip
+*.dll
+*.pdb
+*.gz
+*.pyc
+build/
+dist/
+check/
+Original/
+Russian/
+History/
+work/
+.vs/
+*.user
