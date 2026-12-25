@@ -36,6 +36,34 @@ internal static class Store {
                 Util.Require((r.FileSystemRights&~(FileSystemRights.ReadAndExecute|FileSystemRights.Synchronize))==0,"Нет надёжной защиты папки копий от записи. Установка остановлена.");
         }
     }
+    internal static void CheckDirectories(Finding s){
+        string parent=Path.GetDirectoryName(s.Backup);
+        if(Directory.Exists(parent))Folder(parent,false);
+        if(Directory.Exists(s.Backup))Folder(s.Backup,false);
+    }
+    static string SealPath(Finding s){return Path.Combine(s.Backup,"CSP-Russian-1.2.sha256");}
+    internal static void CheckSeal(Finding s,bool required){
+        if(!s.Adaptive)return;
+        var path=SealPath(s);
+        if(!File.Exists(path)){
+            Util.Require(!required&&!Directory.Exists(path),"Нет контрольной суммы резервных копий. Операция остановлена.");
+            return;
+        }
+        SafePath.Plain(path,false);
+        Util.Require(new FileInfo(path).Length==64 && File.ReadAllText(path,Util.Utf)==s.Seal,
+          "Набор резервных копий или файлы программы изменились. Установка и восстановление остановлены.");
+    }
+    static void SaveSeal(Finding s){
+        if(!s.Adaptive)return;
+        string path=SealPath(s);
+        if(!File.Exists(path)){
+            string tmp=Temp(s);
+            var data=Util.Utf.GetBytes(s.Seal);
+            try{SaveExclusive(tmp,data,Util.Sha(data));File.Move(tmp,path);}
+            finally{if(File.Exists(tmp))File.Delete(tmp);}
+        }
+        CheckSeal(s,true);
+    }
     internal static void Backups(Finding s,Profile p,bool required){
         string parent=Path.GetDirectoryName(s.Backup);
         if(Directory.Exists(parent))Folder(parent,false);
@@ -88,12 +116,13 @@ internal static class Store {
     }
     static bool Clean(Finding s,Profile p){
         try{
-            Backups(s,p,true);
+            Backups(s,p,true);CheckSeal(s,true);
             foreach(var file in p.Files.Where(f=>f.Modified)){
                 var name=CopyName(s,file);
                 SafePath.Plain(name,false);Util.Require(Util.FileSha(name)==file.En,"Ошибка копии.");
                 File.Delete(name);
             }
+            if(s.Adaptive){CheckSeal(s,true);File.Delete(SealPath(s));}
             // Never recurse. Any unrelated contents are left untouched.
             if(Directory.GetFileSystemEntries(s.Backup).Length==0)Directory.Delete(s.Backup,false);
             var parent=Path.GetDirectoryName(s.Backup);
@@ -124,8 +153,12 @@ internal static class Store {
 #endif
         CheckClosed();report(2,"Повторная проверка программы");
         Finding s=Detect.Scan(previous.Folder,p);
-        Util.Require(previous.CanChange&&s.CanChange&&s.Action==previous.Action&&s.Stamp==previous.Stamp&&s.ExeHash==previous.ExeHash&&s.Backup==previous.Backup,
+        Util.Require(previous.CanChange&&s.CanChange&&s.Action==previous.Action&&s.Stamp==previous.Stamp&&s.ExeHash==previous.ExeHash&&s.Backup==previous.Backup&&
+            s.Previous==previous.Previous&&s.Target==previous.Target,
             "Состояние программы изменилось. Файлы не заменены. Выполните проверку ещё раз.");
+        var reference=p;
+        if(s.Adaptive)p=s.Plan;
+        else if(s.Previous==3)p=p.Legacy;
         bool install=s.Action==Mode.Install;
         var ops=new List<Operation>();
         report(6,install?"Подготовка русского текста":"Проверка резервных копий");
@@ -142,6 +175,7 @@ internal static class Store {
         Util.Require(ops.Count>0,"Изменения уже выполнены.");
         if(install){
             Folder(Path.GetDirectoryName(s.Backup),true);Folder(s.Backup,true);
+            SaveSeal(s);
             for(int i=0;i<ops.Count;i++){
                 var op=ops[i];string b=CopyName(s,op.F);
                 if(!File.Exists(b)){
@@ -151,7 +185,7 @@ internal static class Store {
                 report(24+(i+1)*20/ops.Count,"Резервное копирование   "+(i+1)+" / "+ops.Count);
             }
         }
-        report(45,"Сверка контрольных сумм оригиналов");Backups(s,p,true);
+        report(45,"Сверка контрольных сумм оригиналов");Backups(s,p,true);CheckSeal(s,true);
         CheckClosed();
         var touched=new List<Operation>();
         try{
@@ -162,8 +196,8 @@ internal static class Store {
                 report(46+(i+1)*42/ops.Count,(install?"Установка перевода":"Возврат оригиналов")+"   "+(i+1)+" / "+ops.Count);
             }
             report(90,"Итоговая проверка всех ресурсов");
-            var done=Detect.Scan(s.Folder,p);
-            Util.Require(done.ExeHash==s.ExeHash&&done.Action==(install?Mode.Remove:Mode.Install),"Не удалось подтвердить результат.");
+            var done=Detect.Scan(s.Folder,reference);
+            Util.Require(done.ExeHash==s.ExeHash&&done.Target==s.Target&&done.Seal==s.Seal&&done.Action==(install?Mode.Remove:Mode.Install),"Не удалось подтвердить результат.");
             Backups(s,p,true);
         }catch(Exception e){
             var fails=new List<string>();

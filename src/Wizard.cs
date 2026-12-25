@@ -11,12 +11,12 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 
 [assembly:AssemblyTitle("CSP Russian Installer")]
-[assembly:AssemblyDescription("Русский интерфейс Clip Studio Paint 5.0.0")]
-[assembly:AssemblyCompany("CSP Russian")]
+[assembly:AssemblyDescription("Русский интерфейс Clip Studio Paint 5.x для Windows")]
+[assembly:AssemblyCompany("KaVer")]
 [assembly:AssemblyProduct("CSP Russian Installer")]
-[assembly:AssemblyVersion("1.1.0.0")]
-[assembly:AssemblyFileVersion("1.1.0.0")]
-[assembly:AssemblyInformationalVersion("1.1.0")]
+[assembly:AssemblyVersion("1.2.0.0")]
+[assembly:AssemblyFileVersion("1.2.0.0")]
+[assembly:AssemblyInformationalVersion("1.2.0")]
 namespace CspRussian {
 internal static class Program {
     [STAThread] static void Main(string[] args){
@@ -66,7 +66,7 @@ internal sealed class Meter : Control {
         }
     }
 }
-internal class Wizard : Form {
+internal partial class Wizard : Form {
     readonly Profile profile;
     readonly float z;
     readonly Panel body,footer;
@@ -75,20 +75,21 @@ internal class Wizard : Form {
     Meter bar;
     Label operation,figure;
     Finding result;
-    bool working,closing;
+    bool working;
+    volatile bool closing;
     internal bool removing;
     Color Muted=Mark.Grey;
     int N(float x){return (int)Math.Round(x*z);}
     Rectangle R(float x,float y,float w,float h){return new Rectangle(N(x),N(y),N(w),N(h));}
     Font F(float n,bool bold){return new Font("Segoe UI",n*z,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);}
     internal Wizard(Profile p,string selected){
-        profile=p;Text="CSP Russian Installer";Name="CspRussianWizard";
+        profile=p;Text="CSP Russian Installer "+p.Release;Name="CspRussianWizard";
         FormBorderStyle=FormBorderStyle.FixedSingle;StartPosition=FormStartPosition.CenterScreen;
         MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;DoubleBuffered=true;BackColor=Color.White;
         var area=Screen.PrimaryScreen.WorkingArea;
         using(var g=CreateGraphics())z=Math.Min(Math.Max(1f,g.DpiX/96f),Math.Min((area.Width-20)/820f,(area.Height-56)/510f));
         ClientSize=new Size(N(820),N(510));
-        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Icon=Icon.ExtractAssociatedIcon(typeof(Wizard).Assembly.Location);
         body=new Panel{Bounds=R(224,0,596,432),BackColor=Color.White,TabIndex=0};
         footer=new Panel{Bounds=R(224,432,596,78),BackColor=Color.FromArgb(247,249,250),TabIndex=1};
         Controls.Add(body);Controls.Add(footer);
@@ -105,7 +106,7 @@ internal class Wizard : Form {
         using(var b=new SolidBrush(Mark.Navy))g.FillRectangle(b,R(0,0,224,510));
         Mark.Paint(g,N(23),N(31),N(43),false);
         Draw(g,"CSP Russian",76,34,144,31,20,true,Color.White);
-        Draw(g,"CLIP STUDIO PAINT   5.0.0",23,85,195,22,12,true,Color.FromArgb(167,196,211));
+        Draw(g,"CLIP STUDIO PAINT   5.x",23,85,195,22,12,true,Color.FromArgb(167,196,211));
         string[] labels={"Начало","Проверка","Подтверждение",removing?"Восстановление":"Установка","Завершение"};
         for(int i=0;i<5;i++){
             int y=146+i*54;
@@ -118,8 +119,8 @@ internal class Wizard : Form {
             Draw(g,labels[i],65,y,157,30,15,here,here?Color.White:Color.FromArgb(195,215,226));
         }
         using(var p=new Pen(Color.FromArgb(56,83,98)))g.DrawLine(p,N(24),N(439),N(199),N(439));
-        Draw(g,"Перевод "+profile.Release,23,452,190,25,14,true,Color.White);
-        Draw(g,"Независимый проект",23,475,190,21,12,false,Color.FromArgb(183,205,216));
+        Draw(g,"Версия "+profile.Release,23,452,190,25,14,true,Color.White);
+        Draw(g,"Windows x64",23,475,190,21,12,false,Color.FromArgb(183,205,216));
     }
     void Draw(Graphics g,string t,int x,int y,int w,int h,int size,bool b,Color color){
         using(var f=F(size,b))TextRenderer.DrawText(g,t,f,R(x,y,w,h),color,TextFormatFlags.VerticalCenter|TextFormatFlags.Left|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine);
@@ -157,20 +158,21 @@ internal class Wizard : Form {
         var l=L(box,text,16,5,489,height-10,14,false,c);l.TextAlign=ContentAlignment.MiddleLeft;
     }
     internal void Welcome(){
-        removing=false;Page(1,"CSP Russian");
-        Txt("Добро пожаловать в установщик русской локализации Clip Studio Paint!",117,69,21,true,Mark.Ink);
-        Txt("Этот установщик поможет перевести интерфейс вашей программы на русский язык.",198,66,17,false,Muted);
-        Notice("Мастер сам найдёт программу и сохранит исходные файлы. Чтобы вернуть английский язык, снова откройте этот установщик.",276,78,false);
-        Txt("CSP Russian — независимый пользовательский проект. Он не связан с CELSYS.",372,51,14,false,Muted);
+        removing=false;Page(1,"CSP Russian "+profile.Release);
+        Txt("Добро пожаловать в установщик русской локализации Clip Studio Paint!",109,62,20,true,Mark.Ink);
+        Txt("Мастер проверит английские файлы и сохранит оригиналы. Если на компьютере несколько копий Paint, откройте нужную перед поиском.",181,75,16,false,Muted);
+        AuthorCard(261);
+        Txt("CSP Russian — независимый проект. Он не связан с CELSYS.",382,43,14,false,Muted);
         Nav("Далее",delegate{Scan(null,false);},null,true);
+        Btn(footer,"Перевод не появился?",36,17,210,44,false,delegate{Diagnose(null);});
     }
-    void Scan(string folder,bool confirm) {
+    void Scan(string folder,bool confirm,bool extended=false) {
         removing=false;Page(2,"Проверка программы");
-        Txt("Ищем Clip Studio Paint и проверяем версию и языковые ресурсы…",125,66,17,false,Muted);
+        Txt(extended?"Ищем установленные копии Paint на локальных дисках…":"Ищем Clip Studio Paint и проверяем версию и языковые ресурсы…",125,66,17,false,Muted);
         body.Controls.Add(new ProgressBar{Bounds=R(38,210,520,8),Style=ProgressBarStyle.Marquee});
         working=true;Nav(null,null,null,true);
         var worker=new BackgroundWorker();
-        worker.DoWork+=delegate(object sender,DoWorkEventArgs e){e.Result=folder==null?Detect.Auto(profile):Detect.Scan(folder,profile);};
+        worker.DoWork+=delegate(object sender,DoWorkEventArgs e){e.Result=folder==null?Detect.Locate(profile,extended,delegate{return closing;}):Detect.Scan(folder,profile);};
         worker.RunWorkerCompleted+=delegate(object sender,RunWorkerCompletedEventArgs e){
             worker.Dispose();if(closing||IsDisposed)return;
             result=e.Error==null?(Finding)e.Result:new Finding{Folder=folder,Version="—",Detail=Detect.Message(e.Error)};
@@ -178,21 +180,84 @@ internal class Wizard : Form {
         };
         worker.RunWorkerAsync();
     }
+    internal void Pick(Finding choices){
+        Page(2,"Выберите копию Paint");
+        Txt("Найдено несколько установок. Выберите папку редактора, в котором рисуете.",112,56,17,false,Muted);
+        var list=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Bounds=R(38,180,520,32),Font=F(15,false),AccessibleName="Папка Paint"};
+        foreach(string path in choices.Choices)
+            list.Items.Add(Discovery.Describe(path,list.Items.Count,choices.Active.Contains(path,StringComparer.OrdinalIgnoreCase)));
+        body.Controls.Add(list);
+        var box=new TextBox{ReadOnly=true,Multiline=true,WordWrap=true,ScrollBars=ScrollBars.Vertical,
+            Bounds=R(38,223,520,67),Font=F(14,false),ForeColor=Mark.Ink,BackColor=Color.FromArgb(247,249,251),BorderStyle=BorderStyle.FixedSingle};
+        body.Controls.Add(box);
+        Txt("Если сомневаетесь, откройте Paint и нажмите «Найти на дисках». Открытая копия появится вверху списка.",299,61,14,false,Muted);
+        Btn(body,"Выбрать папку…",38,371,170,38,false,Browse);
+        Btn(body,"Найти на дисках",220,371,176,38,false,delegate{Scan(null,false,true);});
+        Nav("Проверить",delegate{if(list.SelectedIndex>=0)Scan(choices.Choices[list.SelectedIndex],false);},Welcome,true);
+        next.Enabled=false;
+        list.SelectedIndexChanged+=delegate{
+            next.Enabled=list.SelectedIndex>=0;
+            if(next.Enabled)box.Text=choices.Choices[list.SelectedIndex];
+        };
+        if(choices.Active.Count==1)list.SelectedIndex=0;
+        else box.Text="Выберите папку в списке выше.";
+        list.Select();
+    }
+    void Diagnose(string folder){
+        removing=false;Page(2,"Проверка перевода");
+        Txt("Проверяем расположение редактора и состояние перевода…",125,66,17,false,Muted);
+        body.Controls.Add(new ProgressBar{Bounds=R(38,210,520,8),Style=ProgressBarStyle.Marquee});
+        working=true;Nav(null,null,null,true);
+        var worker=new BackgroundWorker();
+        worker.DoWork+=delegate(object sender,DoWorkEventArgs e){
+            var active=CspRussian.Layout.Active();
+            var dir=folder??(active.Count==1?active[0]:null);
+            var scan=dir==null?new Finding{Version="—"}:Detect.Scan(dir,profile);
+            scan.Active=active;
+            e.Result=scan;
+        };
+        worker.RunWorkerCompleted+=delegate(object sender,RunWorkerCompletedEventArgs e){
+            worker.Dispose();if(closing||IsDisposed)return;
+            if(e.Error!=null){Checked(new Finding{Folder=folder,Version="—",Detail=Detect.Message(e.Error)});return;}
+            Diagnosis((Finding)e.Result);
+        };
+        worker.RunWorkerAsync();
+    }
+    internal void Diagnosis(Finding info){
+        removing=false;Page(2,"Проверка перевода");
+        Txt("Открытый редактор CLIP STUDIO PAINT",112,24,15,true,Mark.Ink);
+        var field=new TextBox{ReadOnly=true,Multiline=true,WordWrap=true,ScrollBars=ScrollBars.Vertical,
+            Text=info.Active.Count==0?"Путь пока не определён":string.Join(Environment.NewLine,info.Active),
+            Bounds=R(38,144,520,60),Font=F(14,false),ForeColor=Mark.Ink,BackColor=Color.FromArgb(247,249,251),BorderStyle=BorderStyle.FixedSingle};
+        body.Controls.Add(field);
+        Notice(CspRussian.Layout.Advice(info,info.Active),221,116,info.Active.Count!=1||info.Action!=Mode.Remove);
+        Btn(body,"Проверить снова",38,358,185,40,false,delegate{Diagnose(info.Folder);});
+        Btn(body,"К выбору программы",237,358,210,40,false,delegate{Scan(null,false);});
+        Nav("Закрыть",Close,Welcome,false);
+    }
     void Details(){
         Txt("Версия программы",114,28,15,false,Muted);
-        L(body,result.Version=="5.0.0.0"?"5.0.0":result.Version,219,113,340,29,16,true,Mark.Ink);
-        Txt("Папка Clip Studio Paint",151,25,14,false,Muted);
+        L(body,result.DisplayVersion,219,113,340,29,16,true,Mark.Ink);
+        Txt("Папка Clip Studio Paint",142,23,14,false,Muted);
         var field=new TextBox{ReadOnly=true,Multiline=true,TabStop=false,WordWrap=true,ScrollBars=ScrollBars.Vertical,
-            Bounds=R(38,177,520,55),Text=string.IsNullOrEmpty(result.Folder)?"Папка не найдена":result.Folder,Font=F(14,false),ForeColor=Mark.Ink,BackColor=Color.FromArgb(247,249,251),BorderStyle=BorderStyle.FixedSingle};
+            Bounds=R(38,165,520,50),Text=string.IsNullOrEmpty(result.Folder)?"Папка не найдена":result.Folder,Font=F(14,false),ForeColor=Mark.Ink,BackColor=Color.FromArgb(247,249,251),BorderStyle=BorderStyle.FixedSingle};
         body.Controls.Add(field);field.Select(0,0);
+        if(result.Target!=null)Txt("Ресурсы   "+result.Relative,218,25,13,false,Muted).AutoEllipsis=true;
     }
     internal void Checked(Finding found){
+        if(found.Choices!=null){Pick(found);return;}
         result=found;removing=result.Action==Mode.Remove||result.Action==Mode.Recover;Page(2,"Проверка программы");Details();
-        Notice(result.Detail,247,94,!result.CanChange&&result.Action!=Mode.Legacy);
-        Btn(body,"Выбрать папку…",38,357,172,40,false,Browse);
-        Btn(body,"Повторить поиск",222,357,178,40,false,delegate{Scan(null,false);});
+        Notice(result.Detail,247,94,(result.Adaptive&&!result.ExactSet&&!removing)||(!result.CanChange&&result.Action!=Mode.Legacy));
+        Btn(body,"Выбрать папку…",38,357,162,40,false,Browse);
+        Btn(body,"Найти на дисках",210,357,168,40,false,delegate{Scan(null,false,true);});
+        Flat copy=null;
+        copy=Btn(body,"Копировать отчёт",388,357,170,40,false,delegate{
+            try{Clipboard.SetText(result.Report(profile));copy.Text="Скопировано";}
+            catch(System.Runtime.InteropServices.ExternalException){copy.Text="Повторить";}
+        });
         if(result.CanChange) Nav("Далее",Elevate,Welcome,true);
         else Nav("Закрыть",Close,Welcome,false);
+        if(removing||result.Action==Mode.Legacy)Btn(footer,"Нет перевода?",145,17,138,44,false,delegate{Diagnose(result.Folder);});
     }
     void Browse(){
         using(var pick=new FolderBrowserDialog()){
@@ -215,9 +280,13 @@ internal class Wizard : Form {
         Page(3,removing?"Вернуть английский язык?":"Установить русский язык?");
         Details();
         Notice("Сохраните рисунки и закройте CLIP STUDIO PAINT и CLIP STUDIO. Оставьте их закрытыми до конца работы мастера.",246,72,true);
-        Txt(removing?"Мастер вернёт оригинальные языковые файлы и удалит проверенные копии. Настройки и рисунки сохранятся.":
+        if(result.Previous>0&&removing)
+            Txt("Сначала мастер вернёт проверенные английские оригиналы. После этого можно установить новую версию или завершить работу.",330,92,15,false,Muted);
+        else if(result.Adaptive&&!removing)
+            Txt("Версия "+result.DisplayVersion+". Совпадений — "+result.Total+". Файлов для замены — "+result.Plan.Modified+". Оригиналы сохранятся. Часть надписей может остаться на английском.",330,92,15,false,Muted);
+        else Txt(removing?"Мастер вернёт оригинальные языковые файлы и удалит проверенные копии. Настройки и рисунки сохранятся.":
             "Мастер сохранит оригиналы и заменит только английские языковые файлы. Настройки, рисунки и материалы сохранятся.",334,86,15,false,Muted);
-        Nav(removing?"Восстановить":"Установить",BeginWork,delegate{Checked(result);},true);
+        Nav(removing?"Восстановить":result.Adaptive&&!result.ExactSet?"Продолжить установку":"Установить",BeginWork,delegate{Checked(result);},true);
     }
     internal void Progress(){
         Page(4,removing?"Восстановление":"Установка перевода");
@@ -257,10 +326,13 @@ internal class Wizard : Form {
     internal void Complete(string note){
         Page(5,"Готово");
         Txt(removing?"Английский интерфейс Clip Studio Paint восстановлен!":"Русская локализация Clip Studio Paint успешно установлена!",123,72,21,true,Mark.Ink);
-        Txt(removing?"Русификатор удалён. Теперь можно запустить Clip Studio Paint.":"Теперь вы можете пользоваться программой на русском языке.",209,68,17,false,Muted);
+        Txt(removing?"Перевод удалён. Теперь можно запустить Clip Studio Paint.":result.Adaptive?"Переведено записей — "+result.Total+". Часть надписей может остаться на английском.":"Теперь вы можете пользоваться программой на русском языке.",207,65,17,false,Muted);
         bool hasNote=!string.IsNullOrEmpty(note);
-        Notice(hasNote?note:removing?"Оригинальные файлы проверены. Рисунки, настройки и материалы сохранены.":"Оставьте установщик у себя. Чтобы вернуть английский интерфейс, закройте Paint и снова запустите этот файл.",288,90,hasNote);
+        Notice(hasNote?note:removing?"Оригинальные файлы проверены. Рисунки, настройки и материалы сохранены.":"Оставьте в Paint язык English. Чтобы вернуть английский интерфейс перед обновлением Paint, снова запустите этот установщик и нажмите «Восстановить».",283,101,hasNote);
         Nav("Завершить",Close,null,false);
+        if(!removing)Btn(footer,"Перевод не появился?",36,17,216,44,false,delegate{Diagnose(result.Folder);});
+        if(removing&&result.Previous>0&&!hasNote)
+            Btn(footer,"Установить новую версию",36,17,253,44,false,delegate{Scan(result.Folder,false);});
     }
 }
 }

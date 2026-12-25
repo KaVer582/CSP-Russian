@@ -32,11 +32,26 @@ internal static class Mark {
         }
         g.Restore(old);
     }
+    internal static Bitmap Portrait(){
+        using(var input=typeof(Mark).Assembly.GetManifestResourceStream("CSP.KaVer"))
+        using(var image=new Bitmap(input))return new Bitmap(image);
+    }
+    internal static void DrawPortrait(Graphics g,Bitmap photo,Rectangle target){
+        var state=g.Save();
+        g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode=PixelOffsetMode.HighQuality;
+        using(var attrs=new ImageAttributes()){
+            attrs.SetWrapMode(WrapMode.TileFlipXY);
+            g.DrawImage(photo,target,0,0,photo.Width,photo.Height,GraphicsUnit.Pixel,attrs);
+        }
+        g.Restore(state);
+    }
 #if ART
     public static void Main(string[] args){
-        int[] sizes={16,24,32,48,64,128,256};var imgs=new List<byte[]>();
+        int[] sizes={16,20,24,32,40,48,64,96,128,256};var imgs=new List<byte[]>();
+        using(var photo=Portrait())
         foreach(int s in sizes)using(var b=new Bitmap(s,s))using(var g=Graphics.FromImage(b))using(var m=new MemoryStream()){
-            g.Clear(Color.Transparent);Paint(g,0,0,s,true);b.Save(m,ImageFormat.Png);imgs.Add(m.ToArray());
+            g.Clear(Color.Transparent);DrawPortrait(g,photo,new Rectangle(0,0,s,s));b.Save(m,ImageFormat.Png);imgs.Add(m.ToArray());
         }
         using(var w=new BinaryWriter(File.Create(args[0]))){
             w.Write((short)0);w.Write((short)1);w.Write((short)sizes.Length);int off=6+16*sizes.Length;
